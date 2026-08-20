@@ -1,0 +1,44 @@
+[Unit]
+Description=netcfg-web — network configuration web interface
+Documentation=https://netcfg.local/
+After=netcfgd.service
+Requires=netcfgd.service
+
+[Service]
+Type=simple
+# -listen :8090 opens the UI to the whole LAN; a self-signed certificate is
+# generated on first start. -portal-listen :80 is bound only while the fallback
+# access point is running, so port 80 stays free for anything else on the device.
+ExecStart=/usr/local/bin/netcfg-web \
+    -listen :8090 \
+    -portal-listen :80 \
+    -portal-url http://192.168.4.1/ \
+    -agent-socket /run/netcfgd/netcfgd.sock \
+    -config /etc/netcfg-web/config.json \
+    -state-dir /var/lib/netcfg-web \
+    -log-format json
+Restart=on-failure
+RestartSec=3
+
+# Runs as root at the operator's request, so the UI can be reached and debugged
+# like anything else on the device. This is the whole network facing attack
+# surface, so it is worth being plain about the cost: a flaw in the HTTP layer
+# is a flaw with root behind it. Putting back "User=netcfg" plus the hardening
+# systemd's own systemd-analyze security suggests is a two line change, and
+# nothing in the application needs privilege to work.
+User=root
+Group=root
+StateDirectory=netcfg-web
+StateDirectoryMode=0700
+ConfigurationDirectory=netcfg-web
+ConfigurationDirectoryMode=0750
+
+NoNewPrivileges=yes
+ProtectKernelModules=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
