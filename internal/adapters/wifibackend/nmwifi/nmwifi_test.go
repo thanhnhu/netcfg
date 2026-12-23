@@ -1,6 +1,11 @@
 package nmwifi
 
 import (
+	"context"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
 	"testing"
 
 	"netcfg/internal/domain"
@@ -100,6 +105,49 @@ func TestParseFreqDropsTheUnit(t *testing.T) {
 		if got := parseFreq(value); got != want {
 			t.Errorf("parseFreq(%q) = %d, want %d", value, got, want)
 		}
+	}
+}
+
+// TestProfilesMarksTheActiveNetwork covers profiles whose name is not their
+// SSID. NetworkManager uses the SSID, plus a number when that name is taken,
+// and provisioning tools pick names of their own.
+func TestProfilesMarksTheActiveNetwork(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for nmcli is a shell script")
+	}
+	const nmcli = `#!/bin/sh
+case "$*" in
+*"device show wlan0")
+	echo "GENERAL.STATE:100 (connected)"
+	echo "GENERAL.CONNECTION:uplink" ;;
+*"device wifi list ifname wlan0")
+	echo 'no:Home 2.4G:AA\:BB\:CC\:DD\:EE\:01:80:2437 MHz'
+	echo 'yes:Home 5G:AA\:BB\:CC\:DD\:EE\:02:72:5180 MHz' ;;
+*"NAME,UUID,TYPE connection show")
+	echo "uplink:uuid-5g:802-11-wireless"
+	echo "cable:uuid-lan:802-3-ethernet"
+	echo "spare:uuid-2g:802-11-wireless" ;;
+*"connection show uuid uuid-5g") echo "Home 5G" ;;
+*"connection show uuid uuid-2g") echo "Home 2.4G" ;;
+*) echo "unexpected arguments: $*" >&2; exit 1 ;;
+esac
+`
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "nmcli"), []byte(nmcli), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir)
+
+	got, err := New().Profiles(context.Background(), "wlan0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []domain.Profile{
+		{ID: profileID("uuid-5g"), SSID: "Home 5G", Current: true, Enabled: true},
+		{ID: profileID("uuid-2g"), SSID: "Home 2.4G", Enabled: true},
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
 	}
 }
 

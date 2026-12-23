@@ -155,10 +155,12 @@ func (a *Adapter) Profiles(ctx context.Context, link string) ([]domain.Profile, 
 	active, _ := a.Status(ctx, link)
 	profiles := make([]domain.Profile, 0, len(saved))
 	for _, c := range saved {
+		id := profileID(c.uuid)
 		profiles = append(profiles, domain.Profile{
-			ID:      profileID(c.uuid),
-			SSID:    c.ssid,
-			Current: active.Associated && c.name == active.SSID,
+			ID:   id,
+			SSID: c.ssid,
+			// Match on the id: a profile's name need not be its SSID.
+			Current: active.Associated && id == active.ProfileID,
 			Enabled: true,
 		})
 	}
